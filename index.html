@@ -68,10 +68,7 @@
     <header class="bg-blue-900 text-white px-3.5 py-2.5 flex items-center justify-between shrink-0">
       <div class="flex items-center gap-2">
         <span class="bg-white text-blue-900 font-extrabold px-2 py-0.5 rounded-md text-xs">IT</span>
-        <div>
-          <span class="font-bold text-sm tracking-tight block leading-none">InsureTrack</span>
-          <span id="sync-status" class="text-[9px] text-emerald-300">9 AM Auto-Sync Ready</span>
-        </div>
+        <span class="font-bold text-sm tracking-tight">InsureTrack</span>
       </div>
 
       <div class="flex items-center gap-2">
@@ -157,7 +154,7 @@
           <label class="block text-[11px] font-bold text-slate-600 mb-1">Description (Agent Only)</label>
           <textarea id="c-desc" rows="2" required class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm" placeholder="e.g. Health Policy - ₹18,000"></textarea>
         </div>
-        <button type="submit" class="w-full bg-blue-900 active:bg-blue-800 text-white font-semibold py-2.5 rounded-xl text-sm">Save & Schedule 9 AM Alerts</button>
+        <button type="submit" class="w-full bg-blue-900 active:bg-blue-800 text-white font-semibold py-2.5 rounded-xl text-sm">Save to Calendar</button>
       </form>
     </div>
   </div>
@@ -181,6 +178,7 @@
         <button onclick="toggleMenuModal()" class="text-slate-400 text-lg font-bold px-2">&times;</button>
       </div>
       <button id="btn-install" class="hidden w-full text-left px-4 py-2.5 rounded-xl bg-emerald-50 text-emerald-800 font-semibold text-sm">📲 Install Mobile App</button>
+      <button onclick="downloadDailyReminderICS()" class="w-full text-left px-4 py-2.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-900 font-semibold text-sm">📅 Set Daily 9:00 AM Alarm (.ics)</button>
       <button onclick="exportData()" class="w-full text-left px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold text-sm">💾 Backup Data (JSON)</button>
       <label class="block w-full text-left px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold text-sm cursor-pointer">
         📂 Restore Data (JSON)
@@ -190,28 +188,6 @@
   </div>
 
   <script>
-    // ==================== CLOUD AUTOMATION CONFIG (9:00 AM DAILY) ====================
-    const GOOGLE_SCRIPT_URL = 'PASTE_YOUR_GOOGLE_APPS_SCRIPT_WEB_APP_URL_HERE';
-
-    function syncToCloud(payload) {
-      if (!GOOGLE_SCRIPT_URL || GOOGLE_SCRIPT_URL.includes('PASTE_YOUR')) return;
-      const statusEl = document.getElementById('sync-status');
-      if (statusEl) statusEl.textContent = 'Syncing 9 AM trigger...';
-
-      fetch(GOOGLE_SCRIPT_URL, {
-        method: 'POST',
-        mode: 'no-cors',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      })
-      .then(() => {
-        if (statusEl) statusEl.textContent = '9 AM Auto-Send Active';
-      })
-      .catch(() => {
-        if (statusEl) statusEl.textContent = 'Saved Locally (Offline)';
-      });
-    }
-
     // ==================== PWA SERVICE WORKER & INSTALL ====================
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
@@ -296,6 +272,46 @@
     function closeDateModal() { document.getElementById('date-modal').classList.add('hidden'); }
     function toggleMenuModal() { document.getElementById('menu-modal').classList.toggle('hidden'); }
 
+    // ==================== DAILY 9:00 AM ALARM (.ICS) ====================
+    function downloadDailyReminderICS() {
+      const tomorrow = new Date();
+      tomorrow.setDate(tomorrow.getDate() + 1);
+      const yyyy = tomorrow.getFullYear();
+      const mm = String(tomorrow.getMonth() + 1).padStart(2, '0');
+      const dd = String(tomorrow.getDate()).padStart(2, '0');
+      const dtStart = `${yyyy}${mm}${dd}T090000`;
+      const dtEnd = `${yyyy}${mm}${dd}T091500`;
+
+      const icsContent = [
+        'BEGIN:VCALENDAR',
+        'VERSION:2.0',
+        'PRODID:-//InsureTrack//Daily Renewal Check//EN',
+        'CALSCALE:GREGORIAN',
+        'BEGIN:VEVENT',
+        `UID:insuretrack-daily-9am-${Date.now()}@insuretrack.app`,
+        `DTSTAMP:${dtStart}`,
+        `DTSTART:${dtStart}`,
+        `DTEND:${dtEnd}`,
+        'RRULE:FREQ=DAILY',
+        'SUMMARY:🔔 Check InsureTrack Renewals',
+        'DESCRIPTION:Open InsureTrack to check upcoming policy renewals and send WhatsApp reminders.',
+        'BEGIN:VALARM',
+        'TRIGGER:-PT0M',
+        'ACTION:DISPLAY',
+        'DESCRIPTION:Check InsureTrack Policy Renewals',
+        'END:VALARM',
+        'END:VEVENT',
+        'END:VCALENDAR'
+      ].join('\r\n');
+
+      const blob = new Blob([icsContent], { type: 'text/calendar;charset=utf-8' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'insuretrack-daily-9am-reminder.ics';
+      a.click();
+      toggleMenuModal();
+    }
+
     // ==================== DATA & DATES ====================
     let clients = JSON.parse(localStorage.getItem('insuretrack_clients') || '[]');
     let currentCalDate = new Date();
@@ -317,6 +333,12 @@
       return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
     }
 
+    function formatRemainingPhrase(daysLeft) {
+      if (daysLeft <= 0) return 'today';
+      if (daysLeft === 1) return 'in 1 day';
+      return `in ${daysLeft} days`;
+    }
+
     // ==================== SYSTEM NOTIFICATIONS (SERVICE WORKER) ====================
     function triggerSystemNotification(title, bodyText) {
       if (!('Notification' in window) || Notification.permission !== 'granted') return;
@@ -334,28 +356,33 @@
       }
     }
 
-    // ==================== MANUAL WHATSAPP FALLBACK LINKS ====================
+    // ==================== DYNAMIC WHATSAPP MESSAGE LINKS ====================
     function getAgentWhatsAppLink(client, daysLeft) {
       const agent = JSON.parse(localStorage.getItem('insuretrack_agent'));
-      const header = daysLeft <= 5 ? `⚠️ *URGENT: 5-Day Renewal Alert*` : `🔔 *10-Day Renewal Prep Reminder*`;
+      const remainingText = formatRemainingPhrase(daysLeft);
+      const header = daysLeft <= 5
+        ? `⚠️ *URGENT: Renewal Alert (${daysLeft <= 0 ? 'Expires Today' : daysLeft + ' Days Left'})*`
+        : `🔔 *Renewal Prep Reminder (${daysLeft} Days Left)*`;
       const action = daysLeft <= 5
         ? `Follow up with the client today to confirm payment and finalize paperwork before the policy lapses.`
         : `Review policy terms and prepare renewal quotes now.`;
-      const text = `${header}\n\nHello *${agent.id}*,\n\nYour client *${client.name}*'s insurance policy expires in *${daysLeft} day(s)*.\n\n📋 *Policy Details:* ${client.desc}\n📅 *Expiry Date:* ${formatDisplayDate(client.end)}\n📞 *Client Number:* +${client.phone}\n\n_Action:_ ${action}`;
+
+      const text = `${header}\n\nHello *${agent.id}*,\n\nYour client *${client.name}*'s insurance policy expires *${remainingText}*.\n\n📋 *Policy Details:* ${client.desc}\n📅 *Expiry Date:* ${formatDisplayDate(client.end)}\n📞 *Client Number:* +${client.phone}\n\n_Action:_ ${action}`;
       return `https://wa.me/${agent.phone}?text=${encodeURIComponent(text)}`;
     }
 
-    function getPolicyholderWhatsAppLink(client) {
+    function getPolicyholderWhatsAppLink(client, daysLeft) {
       const agent = JSON.parse(localStorage.getItem('insuretrack_agent'));
-      const text = `👋 Hello ${client.name},\n\nThis is a friendly reminder from ${agent.id} that your insurance policy is set to expire in 5 days on ${formatDisplayDate(client.end)}.\n\nPlease let me know a convenient time to complete your renewal so your coverage continues smoothly without any break\n\nThank you!`;
+      // Dynamically adjusts: "in 5 days", "in 4 days", "in 3 days", "in 2 days", "in 1 day", or "today"
+      const remainingText = formatRemainingPhrase(daysLeft);
+      const text = `👋 Hello ${client.name},\n\nThis is a friendly reminder from ${agent.id} that your insurance policy is set to expire ${remainingText} on ${formatDisplayDate(client.end)}.\n\nPlease let me know a convenient time to complete your renewal so your coverage continues smoothly without any break\n\nThank you!`;
       return `https://wa.me/${client.phone}?text=${encodeURIComponent(text)}`;
     }
 
-    // ==================== CRUD + CLOUD SYNC ====================
+    // ==================== CRUD ====================
     function addClient(e) {
       e.preventDefault();
-      const agent = JSON.parse(localStorage.getItem('insuretrack_agent'));
-      const newClient = {
+      clients.push({
         id: Date.now().toString(),
         name: document.getElementById('c-name').value.trim(),
         phone: document.getElementById('c-phone').value.replace(/\D/g, ''),
@@ -364,18 +391,8 @@
         desc: document.getElementById('c-desc').value.trim(),
         notified10: false,
         notified5: false
-      };
-      clients.push(newClient);
-      saveClients();
-
-      // Sync to Google Sheet for automated 9:00 AM background WhatsApp delivery
-      syncToCloud({
-        action: 'ADD',
-        agentId: agent.id,
-        agentPhone: agent.phone,
-        ...newClient
       });
-
+      saveClients();
       e.target.reset();
       closeAddModal();
     }
@@ -384,7 +401,6 @@
       if (!confirm('Delete this client?')) return;
       clients = clients.filter(c => c.id !== id);
       saveClients();
-      syncToCloud({ action: 'DELETE', id });
       closeDateModal();
     }
 
@@ -398,14 +414,6 @@
       clients[idx].notified10 = false;
       clients[idx].notified5 = false;
       saveClients();
-
-      syncToCloud({
-        action: 'RENEW',
-        id,
-        newStart: clients[idx].start,
-        newEnd: clients[idx].end
-      });
-
       closeDateModal();
     }
 
@@ -419,13 +427,13 @@
         .filter(c => c.daysLeft >= 0)
         .sort((a, b) => a.daysLeft - b.daysLeft);
 
-      // Catch-up browser notifications across all policies
+      // Catch-up notification: triggers even if you missed Day 5 and open on Day 4, 3, 2, 1, or 0
       let stateUpdated = false;
       allUpcoming.forEach(c => {
         const original = clients.find(item => item.id === c.id);
         if (c.daysLeft <= 5 && !original.notified5) {
           triggerSystemNotification(
-            `InsureTrack: Urgent Renewal (${c.daysLeft}d left)`,
+            `InsureTrack: ${c.daysLeft <= 0 ? 'Expires Today!' : c.daysLeft + ' Days Remaining'}`,
             `${c.name}'s policy expires on ${formatDisplayDate(c.end)}.`
           );
           original.notified5 = true;
@@ -433,7 +441,7 @@
           stateUpdated = true;
         } else if (c.daysLeft <= 10 && c.daysLeft > 5 && !original.notified10) {
           triggerSystemNotification(
-            `InsureTrack: 10-Day Prep (${c.daysLeft}d left)`,
+            `InsureTrack: ${c.daysLeft} Days Remaining`,
             `${c.name}'s policy expires on ${formatDisplayDate(c.end)}.`
           );
           original.notified10 = true;
@@ -452,7 +460,7 @@
       }
 
       topTwo.forEach(c => {
-        const dayText = c.daysLeft === 0 ? 'Today' : (c.daysLeft === 1 ? 'In 1 day' : `In ${c.daysLeft} days`);
+        const dayText = c.daysLeft === 0 ? 'Today' : (c.daysLeft === 1 ? '1 day left' : `${c.daysLeft} days left`);
         const pillStyle = c.daysLeft <= 5
           ? 'bg-red-100 text-red-700 border-red-200'
           : (c.daysLeft <= 10 ? 'bg-amber-100 text-amber-800 border-amber-200' : 'bg-blue-100 text-blue-800 border-blue-200');
@@ -468,8 +476,10 @@
             </div>
 
             <div class="flex items-center gap-1.5 shrink-0">
-              <a href="${getAgentWhatsAppLink(c, c.daysLeft)}" target="_blank" title="Manual Send to My WhatsApp" class="bg-blue-900 text-white text-[10px] font-bold px-2 py-1.5 rounded-lg">Me</a>
-              <a href="${getPolicyholderWhatsAppLink(c)}" target="_blank" title="Manual Send to Client WhatsApp" class="bg-emerald-600 text-white text-[10px] font-bold px-2 py-1.5 rounded-lg">Client</a>
+              <a href="${getAgentWhatsAppLink(c, c.daysLeft)}" target="_blank" title="Send to My WhatsApp" class="bg-blue-900 text-white text-[10px] font-bold px-2 py-1.5 rounded-lg">Me</a>
+              ${c.daysLeft <= 5 ? `
+                <a href="${getPolicyholderWhatsAppLink(c, c.daysLeft)}" target="_blank" title="Send to Client WhatsApp" class="bg-emerald-600 text-white text-[10px] font-bold px-2 py-1.5 rounded-lg">Client</a>
+              ` : ''}
               <button onclick="markRenewed('${c.id}')" title="Mark Renewed" class="bg-slate-200 text-slate-800 text-[10px] font-bold px-2 py-1.5 rounded-lg">✓</button>
             </div>
           </div>
@@ -536,7 +546,7 @@
           <div class="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-2">
             <div class="flex justify-between items-start">
               <div>
-                <p class="font-bold text-sm text-slate-900">${c.name}</p>
+                <p class="font-bold text-sm text-slate-900">${c.name} <span class="text-xs font-semibold text-blue-900">(${dLeft >= 0 ? dLeft + 'd left' : 'Expired'})</span></p>
                 <p class="text-xs text-slate-500">+${c.phone}</p>
               </div>
               <button onclick="deleteClient('${c.id}')" class="text-xs text-red-600 font-bold px-2 py-0.5 bg-red-50 rounded">Delete</button>
@@ -544,7 +554,7 @@
             <p class="text-xs text-slate-600 bg-white p-2 rounded border border-slate-200">${c.desc}</p>
             <div class="flex gap-2">
               <a href="${getAgentWhatsAppLink(c, dLeft)}" target="_blank" class="flex-1 text-center bg-blue-900 text-white text-xs font-semibold py-2 rounded-lg">WhatsApp Me</a>
-              <a href="${getPolicyholderWhatsAppLink(c)}" target="_blank" class="flex-1 text-center bg-emerald-600 text-white text-xs font-semibold py-2 rounded-lg">WhatsApp Client</a>
+              <a href="${getPolicyholderWhatsAppLink(c, dLeft)}" target="_blank" class="flex-1 text-center bg-emerald-600 text-white text-xs font-semibold py-2 rounded-lg">WhatsApp Client</a>
               <button onclick="markRenewed('${c.id}')" class="bg-slate-800 text-white text-xs font-semibold px-3 py-2 rounded-lg">✓ Renew</button>
             </div>
           </div>
