@@ -68,7 +68,10 @@
     <header class="bg-blue-900 text-white px-3.5 py-2.5 flex items-center justify-between shrink-0">
       <div class="flex items-center gap-2">
         <span class="bg-white text-blue-900 font-extrabold px-2 py-0.5 rounded-md text-xs">IT</span>
-        <span class="font-bold text-sm tracking-tight">InsureTrack</span>
+        <div>
+          <span class="font-bold text-sm tracking-tight block leading-none">InsureTrack</span>
+          <span id="sync-status" class="text-[9px] text-emerald-300">9 AM Auto-Sync Ready</span>
+        </div>
       </div>
 
       <div class="flex items-center gap-2">
@@ -137,7 +140,7 @@
           <input type="text" id="c-name" required class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm" placeholder="e.g. Amit Verma" />
         </div>
         <div>
-          <label class="block text-[11px] font-bold text-slate-600 mb-1">Client WhatsApp Number</label>
+          <label class="block text-[11px] font-bold text-slate-600 mb-1">Client WhatsApp Number (with Country Code)</label>
           <input type="tel" id="c-phone" required class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm" placeholder="e.g. 919820012345" />
         </div>
         <div class="grid grid-cols-2 gap-2.5">
@@ -154,7 +157,7 @@
           <label class="block text-[11px] font-bold text-slate-600 mb-1">Description (Agent Only)</label>
           <textarea id="c-desc" rows="2" required class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm" placeholder="e.g. Health Policy - ₹18,000"></textarea>
         </div>
-        <button type="submit" class="w-full bg-blue-900 active:bg-blue-800 text-white font-semibold py-2.5 rounded-xl text-sm">Save to Calendar</button>
+        <button type="submit" class="w-full bg-blue-900 active:bg-blue-800 text-white font-semibold py-2.5 rounded-xl text-sm">Save & Schedule 9 AM Alerts</button>
       </form>
     </div>
   </div>
@@ -187,6 +190,28 @@
   </div>
 
   <script>
+    // ==================== CLOUD AUTOMATION CONFIG (9:00 AM DAILY) ====================
+    const GOOGLE_SCRIPT_URL = 'PASTE_YOUR_GOOGLE_APPS_SCRIPT_WEB_APP_URL_HERE';
+
+    function syncToCloud(payload) {
+      if (!GOOGLE_SCRIPT_URL || GOOGLE_SCRIPT_URL.includes('PASTE_YOUR')) return;
+      const statusEl = document.getElementById('sync-status');
+      if (statusEl) statusEl.textContent = 'Syncing 9 AM trigger...';
+
+      fetch(GOOGLE_SCRIPT_URL, {
+        method: 'POST',
+        mode: 'no-cors',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      })
+      .then(() => {
+        if (statusEl) statusEl.textContent = '9 AM Auto-Send Active';
+      })
+      .catch(() => {
+        if (statusEl) statusEl.textContent = 'Saved Locally (Offline)';
+      });
+    }
+
     // ==================== PWA SERVICE WORKER & INSTALL ====================
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
@@ -235,14 +260,12 @@
       const saved = JSON.parse(localStorage.getItem('insuretrack_agent'));
 
       if (!saved) {
-        // First time: save credentials, send ID & Password to WhatsApp, and login
         localStorage.setItem('insuretrack_agent', JSON.stringify({ id, secret: encodeSecret(pass), phone }));
         localStorage.setItem('insuretrack_unlocked', 'true');
         const msg = `🔐 *InsureTrack Account Details*\n\nUser ID: *${id}*\nPassword: *${pass}*`;
         window.open(`https://wa.me/${phone}?text=${encodeURIComponent(msg)}`, '_blank');
         initApp();
       } else {
-        // Returning user: verify ID, Password, and Phone
         if (id === saved.id && pass === decodeSecret(saved.secret) && phone === saved.phone) {
           localStorage.setItem('insuretrack_unlocked', 'true');
           const msg = `🔐 *InsureTrack Account Details*\n\nUser ID: *${id}*\nPassword: *${pass}*`;
@@ -294,7 +317,24 @@
       return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
     }
 
-    // ==================== WHATSAPP MESSAGE LINKS ====================
+    // ==================== SYSTEM NOTIFICATIONS (SERVICE WORKER) ====================
+    function triggerSystemNotification(title, bodyText) {
+      if (!('Notification' in window) || Notification.permission !== 'granted') return;
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.ready
+          .then((reg) => reg.showNotification(title, {
+            body: bodyText,
+            icon: './icon.png',
+            badge: './icon.png',
+            vibrate: [200, 100, 200]
+          }))
+          .catch(() => new Notification(title, { body: bodyText }));
+      } else {
+        new Notification(title, { body: bodyText });
+      }
+    }
+
+    // ==================== MANUAL WHATSAPP FALLBACK LINKS ====================
     function getAgentWhatsAppLink(client, daysLeft) {
       const agent = JSON.parse(localStorage.getItem('insuretrack_agent'));
       const header = daysLeft <= 5 ? `⚠️ *URGENT: 5-Day Renewal Alert*` : `🔔 *10-Day Renewal Prep Reminder*`;
@@ -311,18 +351,31 @@
       return `https://wa.me/${client.phone}?text=${encodeURIComponent(text)}`;
     }
 
-    // ==================== CRUD ====================
+    // ==================== CRUD + CLOUD SYNC ====================
     function addClient(e) {
       e.preventDefault();
-      clients.push({
+      const agent = JSON.parse(localStorage.getItem('insuretrack_agent'));
+      const newClient = {
         id: Date.now().toString(),
         name: document.getElementById('c-name').value.trim(),
         phone: document.getElementById('c-phone').value.replace(/\D/g, ''),
         start: document.getElementById('c-start').value,
         end: document.getElementById('c-end').value,
-        desc: document.getElementById('c-desc').value.trim()
-      });
+        desc: document.getElementById('c-desc').value.trim(),
+        notified10: false,
+        notified5: false
+      };
+      clients.push(newClient);
       saveClients();
+
+      // Sync to Google Sheet for automated 9:00 AM background WhatsApp delivery
+      syncToCloud({
+        action: 'ADD',
+        agentId: agent.id,
+        agentPhone: agent.phone,
+        ...newClient
+      });
+
       e.target.reset();
       closeAddModal();
     }
@@ -331,6 +384,7 @@
       if (!confirm('Delete this client?')) return;
       clients = clients.filter(c => c.id !== id);
       saveClients();
+      syncToCloud({ action: 'DELETE', id });
       closeDateModal();
     }
 
@@ -341,7 +395,17 @@
       clients[idx].start = clients[idx].end;
       oldEnd.setFullYear(oldEnd.getFullYear() + 1);
       clients[idx].end = oldEnd.toISOString().split('T')[0];
+      clients[idx].notified10 = false;
+      clients[idx].notified5 = false;
       saveClients();
+
+      syncToCloud({
+        action: 'RENEW',
+        id,
+        newStart: clients[idx].start,
+        newEnd: clients[idx].end
+      });
+
       closeDateModal();
     }
 
@@ -350,21 +414,37 @@
       const list = document.getElementById('top-two-list');
       list.innerHTML = '';
 
-      const topTwo = clients
+      const allUpcoming = clients
         .map(c => ({ ...c, daysLeft: getDaysLeft(c.end) }))
         .filter(c => c.daysLeft >= 0)
-        .sort((a, b) => a.daysLeft - b.daysLeft)
-        .slice(0, 2);
+        .sort((a, b) => a.daysLeft - b.daysLeft);
 
-      if ('Notification' in window && Notification.permission === 'granted') {
-        topTwo.forEach(c => {
-          if (c.daysLeft === 10 || c.daysLeft === 5) {
-            new Notification(`InsureTrack: ${c.daysLeft}-Day Alert`, {
-              body: `${c.name}'s renewal date is ${formatDisplayDate(c.end)}.`
-            });
-          }
-        });
+      // Catch-up browser notifications across all policies
+      let stateUpdated = false;
+      allUpcoming.forEach(c => {
+        const original = clients.find(item => item.id === c.id);
+        if (c.daysLeft <= 5 && !original.notified5) {
+          triggerSystemNotification(
+            `InsureTrack: Urgent Renewal (${c.daysLeft}d left)`,
+            `${c.name}'s policy expires on ${formatDisplayDate(c.end)}.`
+          );
+          original.notified5 = true;
+          original.notified10 = true;
+          stateUpdated = true;
+        } else if (c.daysLeft <= 10 && c.daysLeft > 5 && !original.notified10) {
+          triggerSystemNotification(
+            `InsureTrack: 10-Day Prep (${c.daysLeft}d left)`,
+            `${c.name}'s policy expires on ${formatDisplayDate(c.end)}.`
+          );
+          original.notified10 = true;
+          stateUpdated = true;
+        }
+      });
+      if (stateUpdated) {
+        localStorage.setItem('insuretrack_clients', JSON.stringify(clients));
       }
+
+      const topTwo = allUpcoming.slice(0, 2);
 
       if (topTwo.length === 0) {
         list.innerHTML = `<p class="text-xs text-slate-400 text-center py-2">No upcoming renewals. Tap <strong>+ Add</strong> above.</p>`;
@@ -388,8 +468,8 @@
             </div>
 
             <div class="flex items-center gap-1.5 shrink-0">
-              <a href="${getAgentWhatsAppLink(c, c.daysLeft)}" target="_blank" title="Send to My WhatsApp" class="bg-blue-900 text-white text-[10px] font-bold px-2 py-1.5 rounded-lg">Me</a>
-              <a href="${getPolicyholderWhatsAppLink(c)}" target="_blank" title="Send to Client WhatsApp" class="bg-emerald-600 text-white text-[10px] font-bold px-2 py-1.5 rounded-lg">Client</a>
+              <a href="${getAgentWhatsAppLink(c, c.daysLeft)}" target="_blank" title="Manual Send to My WhatsApp" class="bg-blue-900 text-white text-[10px] font-bold px-2 py-1.5 rounded-lg">Me</a>
+              <a href="${getPolicyholderWhatsAppLink(c)}" target="_blank" title="Manual Send to Client WhatsApp" class="bg-emerald-600 text-white text-[10px] font-bold px-2 py-1.5 rounded-lg">Client</a>
               <button onclick="markRenewed('${c.id}')" title="Mark Renewed" class="bg-slate-200 text-slate-800 text-[10px] font-bold px-2 py-1.5 rounded-lg">✓</button>
             </div>
           </div>
