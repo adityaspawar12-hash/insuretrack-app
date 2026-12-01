@@ -2,7 +2,7 @@
   "id": "./index.html",
   "name": "InsureTrack - Agent Renewal Manager",
   "short_name": "InsureTrack",
-  "description": "Offline-ready insurance policy renewal tracker and calendar reminder app for agents.",
+  "description": "Offline-ready insurance policy renewal tracker and automated 9 AM WhatsApp reminder app for agents.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
