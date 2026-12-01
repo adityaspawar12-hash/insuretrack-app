@@ -1,0 +1,541 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#1e3a8a" />
+  <title>InsureTrack — Mobile Renewal Calendar</title>
+  <link rel="manifest" href="./manifest.json" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    .thin-scroll::-webkit-scrollbar { width: 4px; height: 4px; }
+    .thin-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 font-sans select-none">
+
+  <!-- ==================== 1. MOBILE AUTH SCREEN ==================== -->
+  <div id="auth-screen" class="min-h-dvh flex items-center justify-center p-4">
+    <div class="bg-white w-full max-w-sm rounded-2xl shadow-lg border border-slate-200 p-6">
+      <div class="text-center mb-5">
+        <div class="inline-flex items-center justify-center w-11 h-11 rounded-xl bg-blue-900 text-white font-bold text-lg mb-2">IT</div>
+        <h1 class="text-xl font-bold text-slate-900">InsureTrack</h1>
+        <p id="auth-subtitle" class="text-xs text-slate-500 mt-0.5">Enter ID, Password & WhatsApp Number</p>
+      </div>
+
+      <!-- MAIN LOGIN / SETUP FORM (ID + PASSWORD + PHONE) -->
+      <form id="form-login" onsubmit="handleAuthSubmit(event)" class="space-y-3.5">
+        <div>
+          <label class="block text-[11px] font-bold uppercase text-slate-600 mb-1">User ID</label>
+          <input type="text" id="auth-id" required class="w-full px-3 py-2.5 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-900" placeholder="Enter your ID" />
+        </div>
+        <div>
+          <label class="block text-[11px] font-bold uppercase text-slate-600 mb-1">User Password</label>
+          <input type="password" id="auth-pass" required class="w-full px-3 py-2.5 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-900" placeholder="••••••••" />
+        </div>
+        <div>
+          <label class="block text-[11px] font-bold uppercase text-slate-600 mb-1">User Phone Number (WhatsApp)</label>
+          <input type="tel" id="auth-phone" required class="w-full px-3 py-2.5 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-900" placeholder="e.g. 919876543210" />
+        </div>
+        <button type="submit" class="w-full bg-blue-900 active:bg-blue-800 text-white font-semibold py-2.5 rounded-xl text-sm">Login & Send to WhatsApp</button>
+
+        <div class="text-center pt-1">
+          <button type="button" onclick="showForgotView()" class="text-xs font-semibold text-blue-900">Forgot ID / Password?</button>
+        </div>
+      </form>
+
+      <!-- FORGOT ID / PASSWORD FORM (WHATSAPP NUMBER ONLY) -->
+      <form id="form-forgot" onsubmit="handleForgot(event)" class="space-y-3.5 hidden">
+        <div>
+          <label class="block text-[11px] font-bold uppercase text-slate-600 mb-1">Enter WhatsApp Number</label>
+          <input type="tel" id="forgot-phone" required class="w-full px-3 py-2.5 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-900" placeholder="e.g. 919876543210" />
+        </div>
+        <button type="submit" class="w-full bg-emerald-600 active:bg-emerald-700 text-white font-semibold py-2.5 rounded-xl text-sm">Verify & Login</button>
+
+        <div class="text-center pt-1">
+          <button type="button" onclick="showLoginView()" class="text-xs font-semibold text-slate-500">&larr; Back</button>
+        </div>
+      </form>
+
+      <p id="auth-msg" class="text-center text-xs font-medium text-red-600 mt-3"></p>
+    </div>
+  </div>
+
+  <!-- ==================== 2. MOBILE CALENDAR-FIRST APP ==================== -->
+  <div id="app-screen" class="hidden h-dvh max-w-md mx-auto bg-white flex flex-col shadow-xl overflow-hidden">
+
+    <!-- TOP BAR: Title + ADD BUTTON + Menu -->
+    <header class="bg-blue-900 text-white px-3.5 py-2.5 flex items-center justify-between shrink-0">
+      <div class="flex items-center gap-2">
+        <span class="bg-white text-blue-900 font-extrabold px-2 py-0.5 rounded-md text-xs">IT</span>
+        <span class="font-bold text-sm tracking-tight">InsureTrack</span>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button onclick="openAddModal()" class="bg-emerald-500 active:bg-emerald-600 text-white font-bold text-xs px-3 py-1.5 rounded-lg shadow flex items-center gap-1">
+          <span>+ Add</span>
+        </button>
+
+        <button onclick="toggleMenuModal()" class="bg-blue-800 active:bg-blue-700 px-2.5 py-1.5 rounded-lg text-xs font-semibold" title="Options">
+          ⋮
+        </button>
+      </div>
+    </header>
+
+    <!-- MAIN CENTER: FULL MOBILE CALENDAR -->
+    <section class="flex-1 flex flex-col p-3 overflow-hidden">
+      <!-- Month Navigation -->
+      <div class="flex items-center justify-between mb-2 shrink-0">
+        <h2 id="cal-month-year" class="font-bold text-slate-900 text-base">Month Year</h2>
+        <div class="flex items-center gap-1.5">
+          <button onclick="changeMonth(-1)" class="w-8 h-8 flex items-center justify-center bg-slate-100 active:bg-slate-200 rounded-lg text-sm font-bold">&lsaquo;</button>
+          <button onclick="resetToday()" class="px-2.5 h-8 bg-blue-50 text-blue-900 active:bg-blue-100 rounded-lg text-xs font-bold">Today</button>
+          <button onclick="changeMonth(1)" class="w-8 h-8 flex items-center justify-center bg-slate-100 active:bg-slate-200 rounded-lg text-sm font-bold">&rsaquo;</button>
+        </div>
+      </div>
+
+      <!-- Mini Dot Legend -->
+      <div class="flex items-center justify-between text-[10px] text-slate-500 mb-2 px-0.5 shrink-0">
+        <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-red-500"></span> &le;5d</span>
+        <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-amber-500"></span> 6–10d</span>
+        <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-blue-600"></span> Future</span>
+        <span>Tap date for details</span>
+      </div>
+
+      <!-- Weekday Headers -->
+      <div class="grid grid-cols-7 text-center text-[10px] font-bold text-slate-400 uppercase mb-1 shrink-0">
+        <div>Sun</div><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div>
+      </div>
+
+      <!-- Calendar Days Grid -->
+      <div id="calendar-grid" class="grid grid-cols-7 gap-1 flex-1 auto-rows-fr"></div>
+    </section>
+
+    <!-- BOTTOM SECTION: SCROLLABLE TOP 2 UPCOMING RENEWAL DATES -->
+    <section class="bg-slate-50 border-t border-slate-200 px-3 py-2.5 shrink-0">
+      <div class="flex items-center justify-between mb-1.5">
+        <h3 class="text-[11px] font-bold uppercase tracking-wider text-slate-600">Next 2 Upcoming Renewals</h3>
+        <span id="upcoming-badge" class="text-[10px] font-semibold text-blue-900">Nearest Dates</span>
+      </div>
+
+      <div id="top-two-list" class="max-h-28 overflow-y-auto thin-scroll space-y-1.5 pr-0.5"></div>
+    </section>
+
+  </div>
+
+  <!-- ==================== 3. ADD CLIENT MODAL ==================== -->
+  <div id="add-modal" class="hidden fixed inset-0 bg-black/50 z-40 flex items-end sm:items-center justify-center">
+    <div class="bg-white w-full max-w-md rounded-t-2xl sm:rounded-2xl p-5 shadow-2xl">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="font-bold text-slate-900 text-base">+ Add Client Policy</h2>
+        <button onclick="closeAddModal()" class="text-slate-400 hover:text-slate-700 text-lg font-bold px-2">&times;</button>
+      </div>
+
+      <form onsubmit="addClient(event)" class="space-y-3">
+        <div>
+          <label class="block text-[11px] font-bold text-slate-600 mb-1">Client Name</label>
+          <input type="text" id="c-name" required class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm" placeholder="e.g. Amit Verma" />
+        </div>
+        <div>
+          <label class="block text-[11px] font-bold text-slate-600 mb-1">Client WhatsApp Number</label>
+          <input type="tel" id="c-phone" required class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm" placeholder="e.g. 919820012345" />
+        </div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="block text-[11px] font-bold text-slate-600 mb-1">Start / Renewal Date</label>
+            <input type="date" id="c-start" required class="w-full px-2.5 py-2 border border-slate-300 rounded-xl text-xs" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-blue-900 mb-1">End / Expiry Date</label>
+            <input type="date" id="c-end" required class="w-full px-2.5 py-2 border-2 border-blue-900 rounded-xl text-xs font-semibold" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-[11px] font-bold text-slate-600 mb-1">Description (Agent Only)</label>
+          <textarea id="c-desc" rows="2" required class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm" placeholder="e.g. Health Policy - ₹18,000"></textarea>
+        </div>
+        <button type="submit" class="w-full bg-blue-900 active:bg-blue-800 text-white font-semibold py-2.5 rounded-xl text-sm">Save to Calendar</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== 4. DATE DETAILS MODAL ==================== -->
+  <div id="date-modal" class="hidden fixed inset-0 bg-black/50 z-40 flex items-end sm:items-center justify-center">
+    <div class="bg-white w-full max-w-md rounded-t-2xl sm:rounded-2xl p-5 shadow-2xl max-h-[80dvh] flex flex-col">
+      <div class="flex items-center justify-between mb-3 shrink-0">
+        <h2 id="date-modal-title" class="font-bold text-slate-900 text-base">Policies on Date</h2>
+        <button onclick="closeDateModal()" class="text-slate-400 hover:text-slate-700 text-lg font-bold px-2">&times;</button>
+      </div>
+      <div id="date-modal-list" class="space-y-2.5 overflow-y-auto thin-scroll pr-1"></div>
+    </div>
+  </div>
+
+  <!-- ==================== 5. OPTIONS MENU MODAL ==================== -->
+  <div id="menu-modal" class="hidden fixed inset-0 bg-black/50 z-40 flex items-end sm:items-center justify-center">
+    <div class="bg-white w-full max-w-md rounded-t-2xl sm:rounded-2xl p-5 shadow-2xl space-y-2.5">
+      <div class="flex items-center justify-between mb-2">
+        <span id="menu-agent-info" class="text-xs font-bold text-slate-500">Agent Options</span>
+        <button onclick="toggleMenuModal()" class="text-slate-400 text-lg font-bold px-2">&times;</button>
+      </div>
+      <button id="btn-install" class="hidden w-full text-left px-4 py-2.5 rounded-xl bg-emerald-50 text-emerald-800 font-semibold text-sm">📲 Install Mobile App</button>
+      <button onclick="exportData()" class="w-full text-left px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold text-sm">💾 Backup Data (JSON)</button>
+      <label class="block w-full text-left px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold text-sm cursor-pointer">
+        📂 Restore Data (JSON)
+        <input type="file" accept=".json" onchange="importData(event)" class="hidden" />
+      </label>
+    </div>
+  </div>
+
+  <script>
+    // ==================== PWA SERVICE WORKER & INSTALL ====================
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      });
+    }
+
+    let deferredPrompt;
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredPrompt = e;
+      document.getElementById('btn-install').classList.remove('hidden');
+    });
+
+    document.getElementById('btn-install').addEventListener('click', async () => {
+      if (!deferredPrompt) return;
+      deferredPrompt.prompt();
+      await deferredPrompt.userChoice;
+      deferredPrompt = null;
+      document.getElementById('btn-install').classList.add('hidden');
+    });
+
+    // ==================== AUTHENTICATION ====================
+    function encodeSecret(str) { return btoa(unescape(encodeURIComponent(str))); }
+    function decodeSecret(encoded) { return decodeURIComponent(escape(atob(encoded))); }
+
+    function showLoginView() {
+      document.getElementById('auth-subtitle').textContent = 'Enter ID, Password & WhatsApp Number';
+      document.getElementById('form-login').classList.remove('hidden');
+      document.getElementById('form-forgot').classList.add('hidden');
+      document.getElementById('auth-msg').textContent = '';
+    }
+
+    function showForgotView() {
+      document.getElementById('auth-subtitle').textContent = 'Enter your WhatsApp number to login';
+      document.getElementById('form-login').classList.add('hidden');
+      document.getElementById('form-forgot').classList.remove('hidden');
+      document.getElementById('auth-msg').textContent = '';
+    }
+
+    function handleAuthSubmit(e) {
+      e.preventDefault();
+      const id = document.getElementById('auth-id').value.trim();
+      const pass = document.getElementById('auth-pass').value;
+      const phone = document.getElementById('auth-phone').value.replace(/\D/g, '');
+      const saved = JSON.parse(localStorage.getItem('insuretrack_agent'));
+
+      if (!saved) {
+        // First time: save credentials, send ID & Password to WhatsApp, and login
+        localStorage.setItem('insuretrack_agent', JSON.stringify({ id, secret: encodeSecret(pass), phone }));
+        localStorage.setItem('insuretrack_unlocked', 'true');
+        const msg = `🔐 *InsureTrack Account Details*\n\nUser ID: *${id}*\nPassword: *${pass}*`;
+        window.open(`https://wa.me/${phone}?text=${encodeURIComponent(msg)}`, '_blank');
+        initApp();
+      } else {
+        // Returning user: verify ID, Password, and Phone
+        if (id === saved.id && pass === decodeSecret(saved.secret) && phone === saved.phone) {
+          localStorage.setItem('insuretrack_unlocked', 'true');
+          const msg = `🔐 *InsureTrack Account Details*\n\nUser ID: *${id}*\nPassword: *${pass}*`;
+          window.open(`https://wa.me/${phone}?text=${encodeURIComponent(msg)}`, '_blank');
+          initApp();
+        } else {
+          document.getElementById('auth-msg').textContent = 'Incorrect ID, Password, or Phone Number.';
+        }
+      }
+    }
+
+    function handleForgot(e) {
+      e.preventDefault();
+      const saved = JSON.parse(localStorage.getItem('insuretrack_agent'));
+      const enteredPhone = document.getElementById('forgot-phone').value.replace(/\D/g, '');
+
+      if (saved && enteredPhone === saved.phone) {
+        localStorage.setItem('insuretrack_unlocked', 'true');
+        initApp();
+      } else {
+        document.getElementById('auth-msg').textContent = 'WhatsApp number does not match.';
+      }
+    }
+
+    // ==================== MODALS ====================
+    function openAddModal() { document.getElementById('add-modal').classList.remove('hidden'); }
+    function closeAddModal() { document.getElementById('add-modal').classList.add('hidden'); }
+    function closeDateModal() { document.getElementById('date-modal').classList.add('hidden'); }
+    function toggleMenuModal() { document.getElementById('menu-modal').classList.toggle('hidden'); }
+
+    // ==================== DATA & DATES ====================
+    let clients = JSON.parse(localStorage.getItem('insuretrack_clients') || '[]');
+    let currentCalDate = new Date();
+
+    function saveClients() {
+      localStorage.setItem('insuretrack_clients', JSON.stringify(clients));
+      renderAll();
+    }
+
+    function getDaysLeft(expiryDateStr) {
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      const exp = new Date(expiryDateStr + 'T00:00:00');
+      return Math.round((exp - today) / (1000 * 60 * 60 * 24));
+    }
+
+    function formatDisplayDate(dateStr) {
+      const d = new Date(dateStr + 'T00:00:00');
+      return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+    }
+
+    // ==================== WHATSAPP MESSAGE LINKS ====================
+    function getAgentWhatsAppLink(client, daysLeft) {
+      const agent = JSON.parse(localStorage.getItem('insuretrack_agent'));
+      const header = daysLeft <= 5 ? `⚠️ *URGENT: 5-Day Renewal Alert*` : `🔔 *10-Day Renewal Prep Reminder*`;
+      const action = daysLeft <= 5
+        ? `Follow up with the client today to confirm payment and finalize paperwork before the policy lapses.`
+        : `Review policy terms and prepare renewal quotes now.`;
+      const text = `${header}\n\nHello *${agent.id}*,\n\nYour client *${client.name}*'s insurance policy expires in *${daysLeft} day(s)*.\n\n📋 *Policy Details:* ${client.desc}\n📅 *Expiry Date:* ${formatDisplayDate(client.end)}\n📞 *Client Number:* +${client.phone}\n\n_Action:_ ${action}`;
+      return `https://wa.me/${agent.phone}?text=${encodeURIComponent(text)}`;
+    }
+
+    function getPolicyholderWhatsAppLink(client) {
+      const agent = JSON.parse(localStorage.getItem('insuretrack_agent'));
+      const text = `👋 Hello ${client.name},\n\nThis is a friendly reminder from ${agent.id} that your insurance policy is set to expire in 5 days on ${formatDisplayDate(client.end)}.\n\nPlease let me know a convenient time to complete your renewal so your coverage continues smoothly without any break\n\nThank you!`;
+      return `https://wa.me/${client.phone}?text=${encodeURIComponent(text)}`;
+    }
+
+    // ==================== CRUD ====================
+    function addClient(e) {
+      e.preventDefault();
+      clients.push({
+        id: Date.now().toString(),
+        name: document.getElementById('c-name').value.trim(),
+        phone: document.getElementById('c-phone').value.replace(/\D/g, ''),
+        start: document.getElementById('c-start').value,
+        end: document.getElementById('c-end').value,
+        desc: document.getElementById('c-desc').value.trim()
+      });
+      saveClients();
+      e.target.reset();
+      closeAddModal();
+    }
+
+    function deleteClient(id) {
+      if (!confirm('Delete this client?')) return;
+      clients = clients.filter(c => c.id !== id);
+      saveClients();
+      closeDateModal();
+    }
+
+    function markRenewed(id) {
+      const idx = clients.findIndex(c => c.id === id);
+      if (idx === -1) return;
+      const oldEnd = new Date(clients[idx].end + 'T00:00:00');
+      clients[idx].start = clients[idx].end;
+      oldEnd.setFullYear(oldEnd.getFullYear() + 1);
+      clients[idx].end = oldEnd.toISOString().split('T')[0];
+      saveClients();
+      closeDateModal();
+    }
+
+    // ==================== BOTTOM SECTION: TOP 2 UPCOMING RENEWAL DATES ====================
+    function renderTopTwoRenewals() {
+      const list = document.getElementById('top-two-list');
+      list.innerHTML = '';
+
+      const topTwo = clients
+        .map(c => ({ ...c, daysLeft: getDaysLeft(c.end) }))
+        .filter(c => c.daysLeft >= 0)
+        .sort((a, b) => a.daysLeft - b.daysLeft)
+        .slice(0, 2);
+
+      if ('Notification' in window && Notification.permission === 'granted') {
+        topTwo.forEach(c => {
+          if (c.daysLeft === 10 || c.daysLeft === 5) {
+            new Notification(`InsureTrack: ${c.daysLeft}-Day Alert`, {
+              body: `${c.name}'s renewal date is ${formatDisplayDate(c.end)}.`
+            });
+          }
+        });
+      }
+
+      if (topTwo.length === 0) {
+        list.innerHTML = `<p class="text-xs text-slate-400 text-center py-2">No upcoming renewals. Tap <strong>+ Add</strong> above.</p>`;
+        return;
+      }
+
+      topTwo.forEach(c => {
+        const dayText = c.daysLeft === 0 ? 'Today' : (c.daysLeft === 1 ? 'In 1 day' : `In ${c.daysLeft} days`);
+        const pillStyle = c.daysLeft <= 5
+          ? 'bg-red-100 text-red-700 border-red-200'
+          : (c.daysLeft <= 10 ? 'bg-amber-100 text-amber-800 border-amber-200' : 'bg-blue-100 text-blue-800 border-blue-200');
+
+        list.innerHTML += `
+          <div class="bg-white border border-slate-200 rounded-xl px-3 py-2 flex items-center justify-between gap-2 shadow-xs">
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5">
+                <p class="font-bold text-xs text-slate-900 truncate">${c.name}</p>
+                <span class="text-[10px] font-bold px-1.5 py-0.2 rounded border ${pillStyle} shrink-0">${dayText}</span>
+              </div>
+              <p class="text-[11px] text-slate-500">Renewal Date: <strong class="text-slate-700">${formatDisplayDate(c.end)}</strong></p>
+            </div>
+
+            <div class="flex items-center gap-1.5 shrink-0">
+              <a href="${getAgentWhatsAppLink(c, c.daysLeft)}" target="_blank" title="Send to My WhatsApp" class="bg-blue-900 text-white text-[10px] font-bold px-2 py-1.5 rounded-lg">Me</a>
+              <a href="${getPolicyholderWhatsAppLink(c)}" target="_blank" title="Send to Client WhatsApp" class="bg-emerald-600 text-white text-[10px] font-bold px-2 py-1.5 rounded-lg">Client</a>
+              <button onclick="markRenewed('${c.id}')" title="Mark Renewed" class="bg-slate-200 text-slate-800 text-[10px] font-bold px-2 py-1.5 rounded-lg">✓</button>
+            </div>
+          </div>
+        `;
+      });
+    }
+
+    // ==================== MOBILE CALENDAR ====================
+    function renderCalendar() {
+      const grid = document.getElementById('calendar-grid');
+      const title = document.getElementById('cal-month-year');
+      grid.innerHTML = '';
+
+      const year = currentCalDate.getFullYear();
+      const month = currentCalDate.getMonth();
+      title.textContent = new Date(year, month).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+
+      const firstDay = new Date(year, month, 1).getDay();
+      const daysInMonth = new Date(year, month + 1, 0).getDate();
+      const todayStr = new Date().toISOString().split('T')[0];
+
+      for (let i = 0; i < firstDay; i++) {
+        grid.innerHTML += `<div class="bg-slate-50/70 rounded-lg"></div>`;
+      }
+
+      for (let day = 1; day <= daysInMonth; day++) {
+        const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+        const dayPolicies = clients.filter(c => c.end === dateStr);
+        const isToday = dateStr === todayStr;
+
+        let dots = '';
+        dayPolicies.slice(0, 3).forEach(p => {
+          const dLeft = getDaysLeft(p.end);
+          const color = dLeft <= 5 ? 'bg-red-500' : (dLeft <= 10 ? 'bg-amber-500' : 'bg-blue-600');
+          dots += `<span class="w-1.5 h-1.5 rounded-full ${color}"></span>`;
+        });
+
+        grid.innerHTML += `
+          <button onclick="openDateModal('${dateStr}')" class="rounded-xl border ${isToday ? 'border-blue-900 bg-blue-50' : 'border-slate-200 bg-white active:bg-slate-100'} p-1 flex flex-col items-center justify-between transition">
+            <span class="text-xs font-bold ${isToday ? 'text-blue-900' : 'text-slate-700'}">${day}</span>
+            <div class="flex gap-0.5 my-0.5">${dots}</div>
+            <span class="text-[9px] font-semibold text-slate-500 h-3 leading-none">${dayPolicies.length > 0 ? dayPolicies.length : ''}</span>
+          </button>
+        `;
+      }
+    }
+
+    function openDateModal(dateStr) {
+      const modal = document.getElementById('date-modal');
+      const list = document.getElementById('date-modal-list');
+      const matching = clients.filter(c => c.end === dateStr);
+
+      document.getElementById('date-modal-title').textContent = `Renewals on ${formatDisplayDate(dateStr)}`;
+      modal.classList.remove('hidden');
+
+      if (matching.length === 0) {
+        list.innerHTML = `<p class="text-xs text-slate-400 text-center py-4">No renewals on this date.</p>`;
+        return;
+      }
+
+      list.innerHTML = matching.map(c => {
+        const dLeft = getDaysLeft(c.end);
+        return `
+          <div class="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-2">
+            <div class="flex justify-between items-start">
+              <div>
+                <p class="font-bold text-sm text-slate-900">${c.name}</p>
+                <p class="text-xs text-slate-500">+${c.phone}</p>
+              </div>
+              <button onclick="deleteClient('${c.id}')" class="text-xs text-red-600 font-bold px-2 py-0.5 bg-red-50 rounded">Delete</button>
+            </div>
+            <p class="text-xs text-slate-600 bg-white p-2 rounded border border-slate-200">${c.desc}</p>
+            <div class="flex gap-2">
+              <a href="${getAgentWhatsAppLink(c, dLeft)}" target="_blank" class="flex-1 text-center bg-blue-900 text-white text-xs font-semibold py-2 rounded-lg">WhatsApp Me</a>
+              <a href="${getPolicyholderWhatsAppLink(c)}" target="_blank" class="flex-1 text-center bg-emerald-600 text-white text-xs font-semibold py-2 rounded-lg">WhatsApp Client</a>
+              <button onclick="markRenewed('${c.id}')" class="bg-slate-800 text-white text-xs font-semibold px-3 py-2 rounded-lg">✓ Renew</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function changeMonth(delta) {
+      currentCalDate.setMonth(currentCalDate.getMonth() + delta);
+      renderCalendar();
+    }
+
+    function resetToday() {
+      currentCalDate = new Date();
+      renderCalendar();
+    }
+
+    // ==================== BACKUP & RESTORE ====================
+    function exportData() {
+      const payload = { agent: JSON.parse(localStorage.getItem('insuretrack_agent')), clients };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `insuretrack-backup-${new Date().toISOString().split('T')[0]}.json`;
+      a.click();
+      toggleMenuModal();
+    }
+
+    function importData(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        try {
+          const data = JSON.parse(ev.target.result);
+          if (data.clients) {
+            clients = data.clients;
+            saveClients();
+            alert('Backup restored!');
+            toggleMenuModal();
+          }
+        } catch { alert('Invalid backup file.'); }
+      };
+      reader.readAsText(file);
+    }
+
+    // ==================== INIT ====================
+    function renderAll() {
+      renderCalendar();
+      renderTopTwoRenewals();
+    }
+
+    function initApp() {
+      const agent = JSON.parse(localStorage.getItem('insuretrack_agent'));
+      if (!agent || localStorage.getItem('insuretrack_unlocked') !== 'true') {
+        document.getElementById('auth-screen').classList.remove('hidden');
+        document.getElementById('app-screen').classList.add('hidden');
+        return showLoginView();
+      }
+
+      document.getElementById('auth-screen').classList.add('hidden');
+      document.getElementById('app-screen').classList.remove('hidden');
+      document.getElementById('menu-agent-info').textContent = `ID: ${agent.id} • +${agent.phone}`;
+
+      if ('Notification' in window && Notification.permission === 'default') {
+        Notification.requestPermission();
+      }
+      renderAll();
+    }
+
+    initApp();
+  </script>
+</body>
+</html>
